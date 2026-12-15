@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>クリップシェルフ</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div class="frame">
+      <header class="top" data-tauri-drag-region>
+        <div class="brand" data-tauri-drag-region>クリップシェルフ</div>
+        <input id="search" class="search" type="text" placeholder="探す（空白で区切ると全部を含むもの）" autocomplete="off" spellcheck="false" />
+        <nav class="tabs" id="tabs">
+          <button data-tab="history" class="tab">履歴</button>
+          <button data-tab="pinned" class="tab">ピン留め</button>
+          <button data-tab="snippets" class="tab">よく使う文</button>
+          <button data-tab="settings" class="tab">設定</button>
+        </nav>
+      </header>
+      <div class="filters" id="filters">
+        <button data-filter="all" class="chip">すべて</button>
+        <button data-filter="text" class="chip">文字</button>
+        <button data-filter="image" class="chip">画像</button>
+        <span class="marked-info" id="markedInfo"></span>
+      </div>
+      <main class="body" id="body">
+        <section class="list" id="list" tabindex="-1"></section>
+        <section class="preview" id="preview"></section>
+      </main>
+      <main class="body single hidden" id="settingsView"></main>
+      <footer class="bottom">
+        <div class="status" id="status"></div>
+        <div class="hints" id="hints"></div>
+      </footer>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
