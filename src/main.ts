@@ -130,6 +130,11 @@ async function loadSnippets() {
   renderSnippets();
 }
 
+/** 今のタブの一覧（履歴かよく使う文）を読み直す */
+function reloadList() {
+  return tab === "snippets" ? loadSnippets() : loadItems();
+}
+
 async function refreshStatus() {
   status = await invoke<Status>("get_status");
   renderStatus();
@@ -343,6 +348,10 @@ async function deleteCurrent() {
   await loadItems(next?.id);
 }
 
+function mark(id: number) {
+  if (!marked.includes(id)) marked.push(id);
+}
+
 function toggleMark(i = cursor) {
   const it = items[i];
   if (!it) return;
@@ -360,9 +369,9 @@ function move(delta: number, extend = false) {
     return;
   }
   if (!items.length) return;
-  if (extend && !marked.includes(items[cursor].id)) marked.push(items[cursor].id);
+  if (extend) mark(items[cursor].id);
   cursor = Math.max(0, Math.min(items.length - 1, cursor + delta));
-  if (extend && !marked.includes(items[cursor].id)) marked.push(items[cursor].id);
+  if (extend) mark(items[cursor].id);
   renderList();
   renderPreview();
 }
@@ -403,6 +412,16 @@ async function saveSnippet() {
   }
 }
 
+async function pasteSnippet(s: Snippet | undefined) {
+  if (s) await invoke("paste_snippet", { id: s.id });
+}
+
+function cancelEditing() {
+  editing = null;
+  renderSnippets();
+  searchEl.focus();
+}
+
 function startNewSnippet(body = "") {
   editing = { id: null, title: "", body };
   renderSnippets();
@@ -428,8 +447,7 @@ async function onAction(act: string, btn: HTMLElement) {
       return startNewSnippet(full);
     }
     case "snPaste":
-      if (s) await invoke("paste_snippet", { id: s.id });
-      return;
+      return pasteSnippet(s);
     case "snEdit":
       if (s) {
         editing = { id: s.id, title: s.title, body: s.body };
@@ -441,10 +459,7 @@ async function onAction(act: string, btn: HTMLElement) {
     case "snSave":
       return saveSnippet();
     case "snCancel":
-      editing = null;
-      renderSnippets();
-      searchEl.focus();
-      return;
+      return cancelEditing();
     case "snDelete":
       if (!s) return;
       if (Date.now() - deleteArmed > 3000) {
@@ -623,8 +638,7 @@ searchEl.addEventListener("input", () => {
   clearTimeout(searchTimer);
   searchTimer = window.setTimeout(() => {
     query = searchEl.value;
-    if (tab === "snippets") loadSnippets();
-    else loadItems();
+    reloadList();
   }, 90);
 });
 
@@ -636,13 +650,11 @@ document.addEventListener("keydown", async (e) => {
   if (e.key === "Escape") {
     e.preventDefault();
     if (editing) {
-      editing = null;
-      renderSnippets();
-      searchEl.focus();
+      cancelEditing();
     } else if (searchEl.value && tab !== "settings") {
       searchEl.value = "";
       query = "";
-      tab === "snippets" ? loadSnippets() : loadItems();
+      reloadList();
     } else if (marked.length) {
       marked = [];
       renderList();
@@ -694,11 +706,7 @@ document.addEventListener("keydown", async (e) => {
     case "Enter":
       e.preventDefault();
       if (e.isComposing) return;
-      if (tab === "snippets") {
-        const s = snippets[snippetCursor];
-        if (s) await invoke("paste_snippet", { id: s.id });
-        return;
-      }
+      if (tab === "snippets") return pasteSnippet(snippets[snippetCursor]);
       return pasteSelected(mod);
     case "Tab":
       if (tab === "snippets") return;
@@ -710,8 +718,7 @@ document.addEventListener("keydown", async (e) => {
     e.preventDefault();
     const n = Number(e.key) - 1;
     if (tab === "snippets") {
-      const s = snippets[n];
-      if (s) await invoke("paste_snippet", { id: s.id });
+      await pasteSnippet(snippets[n]);
     } else if (items[n]) {
       marked = [];
       await invoke("paste_items", { ids: [items[n].id] });
@@ -742,7 +749,7 @@ listEl.addEventListener("click", (e) => {
     toggleMark(i);
   } else if (e.shiftKey) {
     const [a, b] = [Math.min(cursor, i), Math.max(cursor, i)];
-    for (let k = a; k <= b; k++) if (!marked.includes(items[k].id)) marked.push(items[k].id);
+    for (let k = a; k <= b; k++) mark(items[k].id);
   }
   cursor = i;
   renderList();
@@ -753,11 +760,7 @@ listEl.addEventListener("click", (e) => {
 listEl.addEventListener("dblclick", async (e) => {
   const row = (e.target as HTMLElement).closest<HTMLElement>(".row");
   if (!row) return;
-  if (tab === "snippets") {
-    const s = snippets[Number(row.dataset.i)];
-    if (s) await invoke("paste_snippet", { id: s.id });
-    return;
-  }
+  if (tab === "snippets") return pasteSnippet(snippets[Number(row.dataset.i)]);
   cursor = Number(row.dataset.i);
   marked = [];
   pasteSelected(false);

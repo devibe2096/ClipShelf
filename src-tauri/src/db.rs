@@ -2,7 +2,7 @@
 
 use base64::Engine;
 use rusqlite::types::Value;
-use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
+use rusqlite::{params, params_from_iter, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -106,6 +106,25 @@ fn to_data_url(png: &[u8]) -> String {
     )
 }
 
+/// 条件を AND でつないだ WHERE 句（条件がなければ空）
+fn where_clause<S: AsRef<str>>(conds: &[S]) -> String {
+    if conds.is_empty() {
+        return String::new();
+    }
+    let conds: Vec<&str> = conds.iter().map(AsRef::as_ref).collect();
+    format!("WHERE {}", conds.join(" AND "))
+}
+
+/// 「id, title, body, updated_at」の順に取った行をスニペットにする
+fn snippet_from_row(r: &Row) -> Result<Snippet> {
+    Ok(Snippet {
+        id: r.get(0)?,
+        title: r.get(1)?,
+        body: r.get(2)?,
+        updated_at: r.get(3)?,
+    })
+}
+
 impl Db {
     pub fn open(path: &Path) -> Result<Db> {
         let conn = Connection::open(path)?;
@@ -172,11 +191,7 @@ impl Db {
             "image" => conds.push("kind = 'image'".into()),
             _ => {}
         }
-        let where_sql = if conds.is_empty() {
-            String::new()
-        } else {
-            format!("WHERE {}", conds.join(" AND "))
-        };
+        let where_sql = where_clause(&conds);
         let sql = format!(
             "SELECT id, kind, substr(text, 1, 600), thumb, width, height, source_app, pinned, ocr_done, created_at, used_at, length(text)
              FROM items {where_sql} ORDER BY used_at DESC LIMIT ? OFFSET ?"
@@ -230,11 +245,7 @@ impl Db {
     }
 
     pub fn get_image_data_url(&self, id: i64) -> Result<Option<String>> {
-        let img: Option<Option<Vec<u8>>> = self
-            .conn
-            .query_row("SELECT image FROM items WHERE id = ?1", [id], |r| r.get(0))
-            .optional()?;
-        Ok(img.flatten().map(|b| to_data_url(&b)))
+        Ok(self.get_image(id)?.map(|b| to_data_url(&b)))
     }
 
     pub fn touch(&self, id: i64, now: i64) -> Result<()> {
@@ -310,23 +321,12 @@ impl Db {
             args.push(Value::Text(like_pattern(term)));
             args.push(Value::Text(like_pattern(term)));
         }
-        let where_sql = if conds.is_empty() {
-            String::new()
-        } else {
-            format!("WHERE {}", conds.join(" AND "))
-        };
+        let where_sql = where_clause(&conds);
         let sql = format!(
             "SELECT id, title, body, updated_at FROM snippets {where_sql} ORDER BY title COLLATE NOCASE, id"
         );
         let mut stmt = self.conn.prepare(&sql)?;
-        let rows = stmt.query_map(params_from_iter(args), |r| {
-            Ok(Snippet {
-                id: r.get(0)?,
-                title: r.get(1)?,
-                body: r.get(2)?,
-                updated_at: r.get(3)?,
-            })
-        })?;
+        let rows = stmt.query_map(params_from_iter(args), snippet_from_row)?;
         rows.collect()
     }
 
@@ -354,14 +354,7 @@ impl Db {
             .query_row(
                 "SELECT id, title, body, updated_at FROM snippets WHERE id = ?1",
                 [id],
-                |r| {
-                    Ok(Snippet {
-                        id: r.get(0)?,
-                        title: r.get(1)?,
-                        body: r.get(2)?,
-                        updated_at: r.get(3)?,
-                    })
-                },
+                snippet_from_row,
             )
             .optional()
     }

@@ -274,7 +274,7 @@ impl Core {
     pub fn write_part(&self, part: &PastePart) -> Result<(), String> {
         match part {
             PastePart::Text(t) => {
-                *self.skip_hash.lock().unwrap() = Some(clip::hash_text(t));
+                self.mark_self_written(clip::hash_text(t));
                 clip::write_text(t)
             }
             PastePart::Image(png) => {
