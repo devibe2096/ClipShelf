@@ -22,6 +22,7 @@ $log = Join-Path $root 'build.log'
 $installDir = Join-Path $env:LOCALAPPDATA 'Programs\ClipShelf'
 $exeName = 'ClipShelf.exe'
 $interactive = -not [Console]::IsOutputRedirected
+if (-not $interactive) { try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {} }
 try { $Host.UI.RawUI.WindowTitle = 'クリップシェルフ ビルド' } catch {}
 
 $total = [Diagnostics.Stopwatch]::StartNew()
@@ -38,6 +39,7 @@ function Invoke-Stage([string]$num, [string]$name, [string]$command) {
     Add-Content -Path $log -Value "`n===== $num $name =====`n> $command" -Encoding UTF8
     $p = Start-Process -FilePath 'cmd.exe' -ArgumentList "/d /c $command" -NoNewWindow -PassThru `
         -RedirectStandardOutput $out -RedirectStandardError $err
+    $null = $p.Handle   # これがないと PowerShell 5.1 では終了コードが取れない
     $i = 0; $lastPrint = 0
     while (-not $p.HasExited) {
         Start-Sleep -Milliseconds 250
