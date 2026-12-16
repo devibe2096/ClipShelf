@@ -428,6 +428,7 @@ function startNewSnippet(body = "") {
 }
 
 let deleteArmed = 0;
+let deleteArmedId: number | null = null; // 「もう一度押すと削除」の対象（別の項目では無効）
 async function onAction(act: string, btn: HTMLElement) {
   const s = snippets[snippetCursor];
   switch (act) {
@@ -462,13 +463,15 @@ async function onAction(act: string, btn: HTMLElement) {
       return cancelEditing();
     case "snDelete":
       if (!s) return;
-      if (Date.now() - deleteArmed > 3000) {
+      if (deleteArmedId !== s.id || Date.now() - deleteArmed > 3000) {
         deleteArmed = Date.now();
+        deleteArmedId = s.id;
         btn.classList.add("armed");
         btn.textContent = "もう一度押すと削除";
         return;
       }
       deleteArmed = 0;
+      deleteArmedId = null;
       await invoke("delete_snippet", { id: s.id });
       return loadSnippets();
   }
